@@ -1,8 +1,10 @@
 package com.osrsevents;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import net.runelite.api.Quest;
 import net.runelite.api.gameval.VarbitID;
@@ -12,7 +14,7 @@ import net.runelite.api.gameval.VarbitID;
  *
  * Neither announces itself in one reliable message, so the game's own state is
  * read instead: a quest's state and a diary tier's varbit, both of which are 1
- * or FINISHED once done. The first look after a login only records what is
+ * or FINISHED once done. The first look at a character only records what is
  * already done, so an old account does not report its whole history.
  */
 final class Completions
@@ -87,28 +89,40 @@ final class Completions
 		}
 	}
 
-	private final Set<String> done = new HashSet<>();
+	/** What each character has already been seen to have done, so a relog in the same session loses nothing. */
+	private final Map<String, Set<String>> seen = new HashMap<>();
 	private int ticks;
-	private boolean seeded;
 
-	/** The next login may be another character. */
-	void reset()
+	/** Varbits load in after a login, so the first look waits a moment. */
+	void loggedOut()
 	{
-		done.clear();
 		ticks = 0;
-		seeded = false;
+	}
+
+	/** Something that can mean a completion (a diary varbit changed): look at the next tick. */
+	void nudge()
+	{
+		ticks = SCAN_TICKS;
+	}
+
+	void clear()
+	{
+		seen.clear();
+		ticks = 0;
 	}
 
 	/** Call once per game tick while logged in; returns what was newly completed. */
-	List<Found> tick(Source source)
+	List<Found> tick(String character, Source source)
 	{
+		boolean known = seen.containsKey(character);
 		ticks++;
-		if (ticks < (seeded ? SCAN_TICKS : SETTLE_TICKS))
+		if (ticks < (known ? SCAN_TICKS : SETTLE_TICKS))
 		{
 			return new ArrayList<>();
 		}
 		ticks = 0;
 
+		Set<String> done = seen.computeIfAbsent(character, name -> new HashSet<>());
 		List<Found> found = new ArrayList<>();
 		for (Quest quest : Quest.values())
 		{
@@ -128,11 +142,23 @@ final class Completions
 			}
 		}
 
-		if (!seeded)
+		// The first look at a character only records what was already done.
+		return known ? found : new ArrayList<>();
+	}
+
+	/** Whether this varbit is one of the diary completion flags. */
+	static boolean isDiaryVarbit(int varbit)
+	{
+		for (Diary diary : Diary.values())
 		{
-			seeded = true;
-			return new ArrayList<>();
+			for (int id : diary.varbits)
+			{
+				if (id == varbit)
+				{
+					return true;
+				}
+			}
 		}
-		return found;
+		return false;
 	}
 }

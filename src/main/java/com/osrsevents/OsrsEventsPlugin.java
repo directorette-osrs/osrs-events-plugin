@@ -36,6 +36,7 @@ import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.api.events.PostMenuSort;
+import net.runelite.api.events.VarbitChanged;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.callback.ClientThread;
@@ -205,7 +206,7 @@ public class OsrsEventsPlugin extends Plugin
 		claimPending = false;
 		boardLinks.clear();
 		petPending = null;
-		completions.reset();
+		completions.clear();
 		inventory = Collections.emptyMap();
 		inventoryAdded = Collections.emptyList();
 		rejected = false;
@@ -333,7 +334,7 @@ public class OsrsEventsPlugin extends Plugin
 		if (state == GameState.LOGIN_SCREEN || state == GameState.HOPPING)
 		{
 			loginPending = true;
-			completions.reset();
+			completions.loggedOut();
 			// The next login may be another character.
 			identitySentFor = null;
 			notAddedReason = null;
@@ -349,6 +350,15 @@ public class OsrsEventsPlugin extends Plugin
 		{
 			loginPending = false;
 			connectPending = true;
+		}
+	}
+
+	@Subscribe
+	public void onVarbitChanged(VarbitChanged event)
+	{
+		if (Completions.isDiaryVarbit(event.getVarbitId()))
+		{
+			completions.nudge();
 		}
 	}
 
@@ -392,12 +402,13 @@ public class OsrsEventsPlugin extends Plugin
 	 */
 	private void detectCompletions()
 	{
-		if (client.getGameState() != GameState.LOGGED_IN)
+		Player local = client.getLocalPlayer();
+		if (client.getGameState() != GameState.LOGGED_IN || local == null || local.getName() == null)
 		{
 			return;
 		}
 
-		for (Completions.Found found : completions.tick(new Completions.Source()
+		for (Completions.Found found : completions.tick(local.getName(), new Completions.Source()
 		{
 			@Override
 			public boolean questDone(Quest quest)

@@ -34,20 +34,20 @@ public class CompletionsTest
 		List<Completions.Found> last = null;
 		for (int i = 0; i < count; i++)
 		{
-			List<Completions.Found> found = completions.tick(source);
+			List<Completions.Found> found = completions.tick("Alt", source);
 			if (!found.isEmpty())
 			{
 				last = found;
 			}
 		}
-		return last == null ? completions.tick(source) : last;
+		return last == null ? completions.tick("Alt", source) : last;
 	}
 
 	private void settle()
 	{
 		for (int i = 0; i < Completions.SETTLE_TICKS; i++)
 		{
-			completions.tick(source);
+			completions.tick("Alt", source);
 		}
 	}
 
@@ -84,12 +84,34 @@ public class CompletionsTest
 	}
 
 	@Test
-	public void startsOverForAnotherCharacter()
+	public void aRelogKeepsWhatWasSeen()
 	{
 		settle();
-		completions.reset();
+		completions.loggedOut();
 		quests.add(Quest.COOKS_ASSISTANT);
+		assertEquals(1, ticks(Completions.SCAN_TICKS).size());
+	}
+
+	@Test
+	public void anotherCharacterStartsFresh()
+	{
 		settle();
-		assertTrue(ticks(Completions.SCAN_TICKS).isEmpty());
+		quests.add(Quest.COOKS_ASSISTANT);
+		completions.loggedOut();
+		for (int i = 0; i < Completions.SETTLE_TICKS; i++)
+		{
+			completions.tick("Main", source);
+		}
+		assertTrue(completions.tick("Main", source).isEmpty());
+	}
+
+	@Test
+	public void aDiaryVarbitChangeLooksAtOnce()
+	{
+		settle();
+		varbits.add(VarbitID.ARDOUGNE_DIARY_EASY_COMPLETE);
+		assertTrue(Completions.isDiaryVarbit(VarbitID.ARDOUGNE_DIARY_EASY_COMPLETE));
+		completions.nudge();
+		assertEquals(1, completions.tick("Alt", source).size());
 	}
 }
