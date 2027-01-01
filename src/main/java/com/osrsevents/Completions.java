@@ -36,7 +36,8 @@ final class Completions
 			VarbitID.FREMENNIK_DIARY_HARD_COMPLETE, VarbitID.FREMENNIK_DIARY_ELITE_COMPLETE),
 		KANDARIN("Kandarin", VarbitID.KANDARIN_DIARY_EASY_COMPLETE, VarbitID.KANDARIN_DIARY_MEDIUM_COMPLETE,
 			VarbitID.KANDARIN_DIARY_HARD_COMPLETE, VarbitID.KANDARIN_DIARY_ELITE_COMPLETE),
-		KARAMJA("Karamja", VarbitID.ATJUN_EASY_DONE, VarbitID.ATJUN_MED_DONE,
+		/** The game's own check (proc area_task_complete) wants 2 for the first three tiers and 1 for elite. */
+		KARAMJA("Karamja", new int[]{2, 2, 2, 1}, VarbitID.ATJUN_EASY_DONE, VarbitID.ATJUN_MED_DONE,
 			VarbitID.ATJUN_HARD_DONE, VarbitID.KARAMJA_DIARY_ELITE_COMPLETE),
 		KOUREND("Kourend & Kebos", VarbitID.KOUREND_DIARY_EASY_COMPLETE, VarbitID.KOUREND_DIARY_MEDIUM_COMPLETE,
 			VarbitID.KOUREND_DIARY_HARD_COMPLETE, VarbitID.KOUREND_DIARY_ELITE_COMPLETE),
@@ -55,11 +56,19 @@ final class Completions
 
 		final String area;
 		final int[] varbits;
+		/** The value of each tier's varbit once it is done. */
+		final int[] doneAt;
 
 		Diary(String area, int... varbits)
 		{
+			this(area, new int[]{1, 1, 1, 1}, varbits);
+		}
+
+		Diary(String area, int[] doneAt, int... varbits)
+		{
 			this.area = area;
 			this.varbits = varbits;
+			this.doneAt = doneAt;
 		}
 
 		/** "Ardougne Diary (Easy)". */
@@ -74,7 +83,7 @@ final class Completions
 	{
 		boolean questDone(Quest quest);
 
-		boolean diaryDone(int varbit);
+		int varbit(int varbit);
 	}
 
 	static final class Found
@@ -92,6 +101,8 @@ final class Completions
 	/** What each character has already been seen to have done, so a relog in the same session loses nothing. */
 	private final Map<String, Set<String>> seen = new HashMap<>();
 	private int ticks;
+	/** Only a known character looks early: a new one waits for the login to finish loading. */
+	private boolean nudged;
 
 	/** Varbits load in after a login, so the first look waits a moment. */
 	void loggedOut()
@@ -102,7 +113,7 @@ final class Completions
 	/** Something that can mean a completion (a diary varbit changed): look at the next tick. */
 	void nudge()
 	{
-		ticks = SCAN_TICKS;
+		nudged = true;
 	}
 
 	void clear()
@@ -116,11 +127,12 @@ final class Completions
 	{
 		boolean known = seen.containsKey(character);
 		ticks++;
-		if (ticks < (known ? SCAN_TICKS : SETTLE_TICKS))
+		if (ticks < (known ? SCAN_TICKS : SETTLE_TICKS) && !(known && nudged))
 		{
 			return new ArrayList<>();
 		}
 		ticks = 0;
+		nudged = false;
 
 		Set<String> done = seen.computeIfAbsent(character, name -> new HashSet<>());
 		List<Found> found = new ArrayList<>();
@@ -135,7 +147,7 @@ final class Completions
 		{
 			for (int tier = 0; tier < diary.varbits.length; tier++)
 			{
-				if (source.diaryDone(diary.varbits[tier]) && done.add("diary:" + diary.tier(tier)))
+				if (source.varbit(diary.varbits[tier]) == diary.doneAt[tier] && done.add("diary:" + diary.tier(tier)))
 				{
 					found.add(new Found("diary", diary.tier(tier)));
 				}

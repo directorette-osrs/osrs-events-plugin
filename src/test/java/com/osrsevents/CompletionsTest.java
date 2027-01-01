@@ -2,7 +2,9 @@ package com.osrsevents;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 import net.runelite.api.Quest;
@@ -12,7 +14,7 @@ import org.junit.Test;
 public class CompletionsTest
 {
 	private final Set<Quest> quests = new HashSet<>();
-	private final Set<Integer> varbits = new HashSet<>();
+	private final Map<Integer, Integer> varbits = new HashMap<>();
 	private final Completions.Source source = new Completions.Source()
 	{
 		@Override
@@ -22,9 +24,9 @@ public class CompletionsTest
 		}
 
 		@Override
-		public boolean diaryDone(int varbit)
+		public int varbit(int varbit)
 		{
-			return varbits.contains(varbit);
+			return varbits.getOrDefault(varbit, 0);
 		}
 	};
 	private final Completions completions = new Completions();
@@ -55,7 +57,7 @@ public class CompletionsTest
 	public void whatWasDoneBeforeLoginIsNotReported()
 	{
 		quests.add(Quest.COOKS_ASSISTANT);
-		varbits.add(VarbitID.ARDOUGNE_DIARY_EASY_COMPLETE);
+		varbits.put(VarbitID.ARDOUGNE_DIARY_EASY_COMPLETE, 1);
 		settle();
 		assertTrue(ticks(Completions.SCAN_TICKS).isEmpty());
 	}
@@ -76,7 +78,7 @@ public class CompletionsTest
 	public void reportsADiaryTierFinishedAfterLogin()
 	{
 		settle();
-		varbits.add(VarbitID.ATJUN_MED_DONE);
+		varbits.put(VarbitID.ATJUN_MED_DONE, 2);
 		List<Completions.Found> found = ticks(Completions.SCAN_TICKS);
 		assertEquals(1, found.size());
 		assertEquals("diary", found.get(0).kind);
@@ -109,9 +111,33 @@ public class CompletionsTest
 	public void aDiaryVarbitChangeLooksAtOnce()
 	{
 		settle();
-		varbits.add(VarbitID.ARDOUGNE_DIARY_EASY_COMPLETE);
+		varbits.put(VarbitID.ARDOUGNE_DIARY_EASY_COMPLETE, 1);
 		assertTrue(Completions.isDiaryVarbit(VarbitID.ARDOUGNE_DIARY_EASY_COMPLETE));
 		completions.nudge();
 		assertEquals(1, completions.tick("Alt", source).size());
+	}
+
+	@Test
+	public void karamjaNeedsTwoForTheFirstThreeTiersAndOneForElite()
+	{
+		settle();
+		varbits.put(VarbitID.ATJUN_EASY_DONE, 1);
+		varbits.put(VarbitID.KARAMJA_DIARY_ELITE_COMPLETE, 1);
+		List<Completions.Found> found = ticks(Completions.SCAN_TICKS);
+		assertEquals(1, found.size());
+		assertEquals("Karamja Diary (Elite)", found.get(0).name);
+	}
+
+	@Test
+	public void aNewCharacterIgnoresVarbitsLoadingAtLogin()
+	{
+		completions.nudge();
+		for (int i = 0; i < Completions.SETTLE_TICKS - 1; i++)
+		{
+			assertTrue(completions.tick("Alt", source).isEmpty());
+			varbits.put(VarbitID.ARDOUGNE_DIARY_EASY_COMPLETE, 1);
+		}
+		assertTrue(completions.tick("Alt", source).isEmpty());
+		assertTrue(ticks(Completions.SCAN_TICKS).isEmpty());
 	}
 }

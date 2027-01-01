@@ -403,8 +403,10 @@ public class OsrsEventsPlugin extends Plugin
 	private void detectCompletions()
 	{
 		Player local = client.getLocalPlayer();
-		if (client.getGameState() != GameState.LOGGED_IN || local == null || local.getName() == null)
+		if (client.getGameState() != GameState.LOGGED_IN || local == null || local.getName() == null
+			|| !EventWorld.counts(client.getWorldType()))
 		{
+			// Seasonal and similar worlds keep their own quests and diaries.
 			return;
 		}
 
@@ -417,9 +419,9 @@ public class OsrsEventsPlugin extends Plugin
 			}
 
 			@Override
-			public boolean diaryDone(int varbit)
+			public int varbit(int varbit)
 			{
-				return client.getVarbitValue(varbit) == 1;
+				return client.getVarbitValue(varbit);
 			}
 		}))
 		{
