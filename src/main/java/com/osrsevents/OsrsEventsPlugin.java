@@ -28,6 +28,8 @@ import net.runelite.api.ItemContainer;
 import net.runelite.api.MenuAction;
 import net.runelite.api.NPC;
 import net.runelite.api.Player;
+import net.runelite.api.Quest;
+import net.runelite.api.QuestState;
 import net.runelite.api.Point;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.GameStateChanged;
@@ -153,6 +155,7 @@ public class OsrsEventsPlugin extends Plugin
 	private volatile boolean claimPending;
 	/** What was last said about rolling on each board (turn and whether it is allowed), by event id. Null until the first answer. */
 	private volatile Map<String, String> announcedRolls;
+	private final Completions completions = new Completions();
 	private PetMessage petPending;
 	private int petTick;
 	private Map<Integer, Integer> inventory = Collections.emptyMap();
@@ -202,6 +205,7 @@ public class OsrsEventsPlugin extends Plugin
 		claimPending = false;
 		boardLinks.clear();
 		petPending = null;
+		completions.reset();
 		inventory = Collections.emptyMap();
 		inventoryAdded = Collections.emptyList();
 		rejected = false;
@@ -329,6 +333,7 @@ public class OsrsEventsPlugin extends Plugin
 		if (state == GameState.LOGIN_SCREEN || state == GameState.HOPPING)
 		{
 			loginPending = true;
+			completions.reset();
 			// The next login may be another character.
 			identitySentFor = null;
 			notAddedReason = null;
@@ -365,6 +370,7 @@ public class OsrsEventsPlugin extends Plugin
 		}
 
 		resolvePet();
+		detectCompletions();
 
 		ticks++;
 		if (ticks >= refreshEveryTicks())
@@ -378,6 +384,36 @@ public class OsrsEventsPlugin extends Plugin
 			sendNext();
 		}
 		expireOutbox();
+	}
+
+	/**
+	 * Quests and diary tiers are detected but not yet sent: the server has no
+	 * kind for them, and a report it does not know would be refused.
+	 */
+	private void detectCompletions()
+	{
+		if (client.getGameState() != GameState.LOGGED_IN)
+		{
+			return;
+		}
+
+		for (Completions.Found found : completions.tick(new Completions.Source()
+		{
+			@Override
+			public boolean questDone(Quest quest)
+			{
+				return quest.getState(client) == QuestState.FINISHED;
+			}
+
+			@Override
+			public boolean diaryDone(int varbit)
+			{
+				return client.getVarbitValue(varbit) == 1;
+			}
+		}))
+		{
+			log.debug("osrs-events completed {}: {}", found.kind, found.name);
+		}
 	}
 
 	/**
